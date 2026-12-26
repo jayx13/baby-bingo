@@ -85,7 +85,7 @@ class PeerBus {
     this.nextId = 0;
   }
 
-  createPeerClass({ failConstructor = false } = {}) {
+  createPeerClass({ failConstructor = false, failConnection = false, silentConnection = false } = {}) {
     const bus = this;
     return class FakePeer {
       constructor(id) {
@@ -120,6 +120,11 @@ class PeerBus {
           return client;
         }
         const host = new FakeConnection();
+        if (failConnection) {
+          queueMicrotask(() => client.emit("error", { type: "webrtc" }));
+          return client;
+        }
+        if (silentConnection) return client;
         client.other = host;
         host.other = client;
         target.emit("connection", host);
@@ -166,6 +171,17 @@ class FakeConnection {
 
 function createPage({ search = "", peerClass, storage = new Map() } = {}) {
   const document = new Document();
+  const scheduled = [];
+  const schedule = (callback, delay) => {
+    if (delay === 0) return setTimeout(callback, delay);
+    const timer = { callback, delay, active: true };
+    scheduled.push(timer);
+    return timer;
+  };
+  const cancel = (timer) => {
+    if (timer && typeof timer === "object" && "callback" in timer) timer.active = false;
+    else clearTimeout(timer);
+  };
   const location = {
     origin: "https://example.test",
     pathname: "/baby-bingo/",
@@ -187,18 +203,31 @@ function createPage({ search = "", peerClass, storage = new Map() } = {}) {
     Date,
     JSON,
     confirm: () => true,
-    setTimeout,
+    setTimeout: schedule,
+    clearTimeout: cancel,
     setInterval: () => 1,
     clearInterval() {},
     addEventListener() {},
-    window: { setTimeout },
+    window: { setTimeout: schedule },
   };
   if (peerClass) context.Peer = peerClass;
   vm.runInNewContext(inlineScript, context, { filename: "index.html" });
-  return { ...context, document };
+  return {
+    ...context,
+    document,
+    runTimeout(delay) {
+      for (const timer of scheduled) {
+        if (timer.active && timer.delay === delay) {
+          timer.active = false;
+          timer.callback();
+        }
+      }
+    },
+  };
 }
 
 async function flush() {
+  await new Promise((resolve) => setTimeout(resolve, 1));
   for (let i = 0; i < 8; i++) await yieldTurn();
 }
 
@@ -263,4 +292,37 @@ test("player explains when the room code does not resolve to a host", async () =
 
   assert.match(player.document.status.textContent, /room ABCDE not found/i);
   assert.match(player.document.status.textContent, /keep the host online/i);
+});
+
+test("player reports a data-connection error instead of staying on connecting", async () => {
+  const bus = new PeerBus();
+  const Peer = bus.createPeerClass({ failConnection: true });
+  const host = createPage({ peerClass: Peer });
+  host.document.app.querySelector("[data-host]").click();
+  await flush();
+  const roomCode = host.document.app.find((element) => element.className === "word")?.textContent;
+
+  const player = createPage({ search: `?room=${roomCode}`, peerClass: Peer });
+  player.document.app.querySelector("input").value = "Ada";
+  player.document.app.find((element) => element.tagName === "button").click();
+  await flush();
+
+  assert.match(player.document.status.textContent, /connection problem: webrtc/i);
+});
+
+test("player explains a connection that never opens or returns state", async () => {
+  const bus = new PeerBus();
+  const Peer = bus.createPeerClass({ silentConnection: true });
+  const host = createPage({ peerClass: Peer });
+  host.document.app.querySelector("[data-host]").click();
+  await flush();
+  const roomCode = host.document.app.find((element) => element.className === "word")?.textContent;
+
+  const player = createPage({ search: `?room=${roomCode}`, peerClass: Peer });
+  player.document.app.querySelector("input").value = "Ada";
+  player.document.app.find((element) => element.tagName === "button").click();
+  await flush();
+  player.runTimeout(8000);
+
+  assert.match(player.document.status.textContent, /still waiting for room/i);
 });

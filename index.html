@@ -150,29 +150,37 @@ function host(saved){
 /* ---------- PLAYER ---------- */
 function player(code){
   let pid=load("bingoPid");if(!pid){pid=rand(10);save("bingoPid",pid)}
-  let name=load("bingoName"),peer,conn,state,last=0,marks=[],key="";
+  let name=load("bingoName"),peer,conn,state,last=0,marks=[],key="",waitTimer=null;
   if(name)return connect();
   const a=$("app"),i=el("input",null,a);i.placeholder="Your name";i.maxLength=20;
   el("button","Join game",a).onclick=()=>{name=i.value.trim();if(name){save("bingoName",name);a.innerHTML="";connect()}};
 
   function connect(){
     setStatus("Connecting to room "+code+"…");last=Date.now();
+    if(waitTimer){clearTimeout(waitTimer);waitTimer=null;}
     if(typeof Peer!=="function"){setStatus("Connection library did not load. Please reload this page.");return;}
     if(peer)peer.destroy();
     try{peer=new Peer()}catch(e){setStatus("Could not start connection: "+(e&&e.message?e.message:"Please reload this page."));return;}
+    const reportError=e=>{
+      if(waitTimer){clearTimeout(waitTimer);waitTimer=null;}
+      if(e&&e.type==="peer-unavailable")setStatus("Room "+code+" not found. Check the code and keep the host online.");
+      else setStatus("Connection problem: "+(e&&e.type?e.type:"unknown")+". Retrying…");
+    };
     peer.on("open",()=>{
       conn=peer.connect(PREFIX+code,{reliable:true});
       conn.on("open",()=>conn.send({t:"join",pid,name}));
-      conn.on("data",m=>{last=Date.now();
+      conn.on("error",reportError);
+      conn.on("data",m=>{last=Date.now();if(waitTimer){clearTimeout(waitTimer);waitTimer=null;}
         if(m.t==="removed"){save("bingoName",null);name=null;peer.destroy();$("app").innerHTML="";setStatus("The host removed you. Reload the page to join again.")}
         if(m.t==="no")setStatus("Not a bingo yet. Only words the host has called count.");
         if(m.t==="state"){state=m;setStatus("Hi "+name+"!");draw()}
       });
     });
-    peer.on("error",e=>{
-      if(e&&e.type==="peer-unavailable")setStatus("Room "+code+" not found. Check the code and keep the host online.");
-      else setStatus("Connection problem: "+(e&&e.type?e.type:"unknown")+". Retrying…");
-    });
+    peer.on("error",reportError);
+    waitTimer=setTimeout(()=>{
+      waitTimer=null;
+      if(name)setStatus("Still waiting for room "+code+". Check the code and keep the host online.");
+    },8000);
   }
   setInterval(()=>{if(name&&Date.now()-last>12000)connect()},3000);
 
