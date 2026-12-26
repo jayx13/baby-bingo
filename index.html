@@ -157,8 +157,9 @@ function player(code){
 
   function connect(){
     setStatus("Connecting to room "+code+"…");last=Date.now();
+    if(typeof Peer!=="function"){setStatus("Connection library did not load. Please reload this page.");return;}
     if(peer)peer.destroy();
-    peer=new Peer();
+    try{peer=new Peer()}catch(e){setStatus("Could not start connection: "+(e&&e.message?e.message:"Please reload this page."));return;}
     peer.on("open",()=>{
       conn=peer.connect(PREFIX+code,{reliable:true});
       conn.on("open",()=>conn.send({t:"join",pid,name}));
@@ -168,7 +169,10 @@ function player(code){
         if(m.t==="state"){state=m;setStatus("Hi "+name+"!");draw()}
       });
     });
-    peer.on("error",()=>setStatus("Can't reach the host, retrying…"));
+    peer.on("error",e=>{
+      if(e&&e.type==="peer-unavailable")setStatus("Room "+code+" not found. Check the code and keep the host online.");
+      else setStatus("Connection problem: "+(e&&e.type?e.type:"unknown")+". Retrying…");
+    });
   }
   setInterval(()=>{if(name&&Date.now()-last>12000)connect()},3000);
 
