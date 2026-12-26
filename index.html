@@ -40,7 +40,7 @@ const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 const rand=n=>Math.random().toString(36).slice(2,2+n).toUpperCase();
 const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
 const newCard=()=>{const c=shuffle(WORDS).slice(0,24);c.splice(12,0,"FREE");return c};
-const status=t=>$("status").textContent=t;
+const setStatus=t=>$("status").textContent=t;
 function el(tag,text,parent,cls){const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;if(parent)parent.appendChild(e);return e}
 const LINES=[];for(let i=0;i<5;i++){LINES.push([0,1,2,3,4].map(j=>i*5+j),[0,1,2,3,4].map(j=>j*5+i))}LINES.push([0,6,12,18,24],[4,8,12,16,20]);
 
@@ -63,17 +63,17 @@ function home(){
 function host(saved){
   const S=saved||{code:rand(5).padEnd(5,"A"),phase:"lobby",round:1,called:[],players:{},winners:[]};
   const conns={};
-  status("Opening your room…");
+  setStatus("Opening your room…");
   const link=location.origin+location.pathname+"?room="+S.code;
   const stateFor=pid=>({t:"state",phase:S.phase,round:S.round,called:S.called,winners:S.winners.map(id=>S.players[id]&&S.players[id].name),mode:S.mode,card:S.players[pid].card});
   const send=pid=>{const c=conns[pid];if(c&&c.open)c.send(stateFor(pid))};
   const update=()=>{save("bingoHost",S);Object.keys(conns).forEach(send);draw()};
 
   function open(){
-    if(typeof Peer!=="function"){status("Multiplayer connection could not load. Please reopen the game link.");return;}const peer=new Peer(PREFIX+S.code);
-    peer.on("open",()=>{status("Room is open. Keep this screen on.");draw()});
+    if(typeof Peer!=="function"){setStatus("Multiplayer connection could not load. Please reopen the game link.");return;}const peer=new Peer(PREFIX+S.code);
+    peer.on("open",()=>{setStatus("Room is open. Keep this screen on.");draw()});
     peer.on("disconnected",()=>setTimeout(()=>{if(!peer.destroyed)peer.reconnect()},2000));
-    peer.on("error",e=>{if(e.type==="unavailable-id"){status("Room still closing, retrying…");peer.destroy();setTimeout(open,4000)}else status("Connection problem: "+e.type)});
+    peer.on("error",e=>{if(e.type==="unavailable-id"){setStatus("Room still closing, retrying…");peer.destroy();setTimeout(open,4000)}else setStatus("Connection problem: "+e.type)});
     peer.on("connection",c=>{let pid;
       c.on("data",m=>{
         if(m.t==="join"){pid=String(m.pid);conns[pid]=c;
@@ -137,19 +137,19 @@ function player(code){
   el("button","Join game",a).onclick=()=>{name=i.value.trim();if(name){save("bingoName",name);a.innerHTML="";connect()}};
 
   function connect(){
-    status("Connecting to room "+code+"…");last=Date.now();
+    setStatus("Connecting to room "+code+"…");last=Date.now();
     if(peer)peer.destroy();
     peer=new Peer();
     peer.on("open",()=>{
       conn=peer.connect(PREFIX+code,{reliable:true});
       conn.on("open",()=>conn.send({t:"join",pid,name}));
       conn.on("data",m=>{last=Date.now();
-        if(m.t==="removed"){save("bingoName",null);name=null;peer.destroy();$("app").innerHTML="";status("The host removed you. Reload the page to join again.")}
-        if(m.t==="no")status("Not a bingo yet. Only words the host has called count.");
-        if(m.t==="state"){state=m;status("Hi "+name+"!");draw()}
+        if(m.t==="removed"){save("bingoName",null);name=null;peer.destroy();$("app").innerHTML="";setStatus("The host removed you. Reload the page to join again.")}
+        if(m.t==="no")setStatus("Not a bingo yet. Only words the host has called count.");
+        if(m.t==="state"){state=m;setStatus("Hi "+name+"!");draw()}
       });
     });
-    peer.on("error",()=>status("Can't reach the host, retrying…"));
+    peer.on("error",()=>setStatus("Can't reach the host, retrying…"));
   }
   setInterval(()=>{if(name&&Date.now()-last>12000)connect()},3000);
 
