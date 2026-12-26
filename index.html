@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Baby Shower Bingo</title>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700&family=Nunito:wght@500;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+body{margin:0;font-family:Nunito,sans-serif;color:#57464f;text-align:center;background:#fff8f8 radial-gradient(#fbdde5 7px,transparent 8px) 0 0/64px 64px}
+main{max-width:480px;margin:auto;padding:14px}
+h1{font:700 2.2rem/1 'Baloo 2',sans-serif;color:#c94f6d;margin:8px 0}
+.box{background:#fff;border-radius:18px;padding:14px;margin:12px 0}
+input,button{font:800 1rem Nunito,sans-serif;border-radius:12px;padding:12px;margin:4px;border:2px solid #f4a6b8}
+button{background:#c94f6d;border-color:#c94f6d;color:#fff;cursor:pointer}
+button.alt{background:#fff;color:#3f7ea6;border-color:#8ec8e8}
+button:disabled{opacity:.4}
+.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
+.grid b{background:#8ec8e8;color:#fff;border-radius:9px;font-size:1.2rem}
+.grid button{margin:0;padding:2px;aspect-ratio:1;background:#fff;color:#57464f;border-color:#f8d3dc;font-size:clamp(.6rem,2.8vw,.82rem);overflow-wrap:anywhere}
+.grid button.on{background:#f4a6b8;border-color:#c94f6d;color:#fff}
+.word{font:700 2.6rem 'Baloo 2',sans-serif;color:#3f7ea6}
+#qr img{margin:auto}
+a{color:#3f7ea6;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<main>
+<h1>Baby Shower Bingo</h1>
+<p id="status" role="status"></p>
+<div id="app"></div>
+</main>
+<script>
+const WORDS="Baby Bottle,Baby Carrier,Baby Hat,Baby Kick,Baby Lotion,Baby Monitor,Baby Socks,Baby Wipes,Bath Towel,Bib,Blanket,Booties,Burp Cloth,Cake,Car Seat,Changing Mat,Cravings,Crib,Diaper,Diaper Bag,Due Date,High Chair,Hospital Bag,Labor,Lullaby,Mittens,Nap Time,Nursing Pillow,Onesie,Pacifier,Play Mat,Rattle,Sippy Cup,Storybook,Stroller,Swaddle,Teddy Bear,Teether,Thermometer,Ultrasound".split(",");
+const PREFIX="babybingo-x7-";
+const $=id=>document.getElementById(id);
+const load=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}};
+const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const rand=n=>Math.random().toString(36).slice(2,2+n).toUpperCase();
+const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+const newCard=()=>{const c=shuffle(WORDS).slice(0,24);c.splice(12,0,"FREE");return c};
+const status=t=>$("status").textContent=t;
+function el(tag,text,parent,cls){const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;if(parent)parent.appendChild(e);return e}
+const LINES=[];for(let i=0;i<5;i++){LINES.push([0,1,2,3,4].map(j=>i*5+j),[0,1,2,3,4].map(j=>j*5+i))}LINES.push([0,6,12,18,24],[4,8,12,16,20]);
+
+const wins=(mode,has)=>mode==="full"?has.every((x,i)=>i===12||x):LINES.some(l=>l.every(i=>i===12||has[i]));
+const places=w=>w.map((n,i)=>(["🥇","🥈","🥉"][i]||"🎉")+" "+n).join("  ");
+const room=new URLSearchParams(location.search).get("room");
+room?player(room.toUpperCase()):home();
+
+function home(){
+  const a=$("app");a.innerHTML="";
+  const saved=load("bingoHost");
+  el("button",saved?"Resume my game":"Host a game",a).onclick=()=>host(saved);
+  if(saved)el("button","Host a new game",a,"alt").onclick=()=>host(null);
+  const b=el("div",null,a,"box");el("p","Joining? Enter the room code.",b);
+  const i=el("input",null,b);i.placeholder="Room code";i.maxLength=5;
+  el("button","Join game",b).onclick=()=>{if(i.value.trim())location.search="?room="+i.value.trim().toUpperCase()};
+}
+
+/* ---------- HOST ---------- */
+function host(saved){
+  const S=saved||{code:rand(5).padEnd(5,"A"),phase:"lobby",round:1,called:[],players:{},winners:[]};
+  const conns={};
+  status("Opening your room…");
+  const link=location.origin+location.pathname+"?room="+S.code;
+  const stateFor=pid=>({t:"state",phase:S.phase,round:S.round,called:S.called,winners:S.winners.map(id=>S.players[id]&&S.players[id].name),mode:S.mode,card:S.players[pid].card});
+  const send=pid=>{const c=conns[pid];if(c&&c.open)c.send(stateFor(pid))};
+  const update=()=>{save("bingoHost",S);Object.keys(conns).forEach(send);draw()};
+
+  function open(){
+    const peer=new Peer(PREFIX+S.code);
+    peer.on("open",()=>{status("Room is open. Keep this screen on.");draw()});
+    peer.on("disconnected",()=>setTimeout(()=>{if(!peer.destroyed)peer.reconnect()},2000));
+    peer.on("error",e=>{if(e.type==="unavailable-id"){status("Room still closing, retrying…");peer.destroy();setTimeout(open,4000)}else status("Connection problem: "+e.type)});
+    peer.on("connection",c=>{let pid;
+      c.on("data",m=>{
+        if(m.t==="join"){pid=String(m.pid);conns[pid]=c;
+          if(!S.players[pid])S.players[pid]={card:newCard()};
+          S.players[pid].name=String(m.name).slice(0,20);
+          save("bingoHost",S);send(pid);draw()}
+        if(m.t==="bingo"&&S.players[pid]&&S.phase==="playing"){
+          const p=S.players[pid];
+          const ok=wins(S.mode,p.card.map(w=>S.called.includes(w)));
+          if(ok&&!S.winners.includes(pid)){S.winners.push(pid);update()}
+          else if(!ok)c.send({t:"no"});
+        }
+      });
+      c.on("close",()=>{if(conns[pid]===c){delete conns[pid];draw()}});
+    });
+  }
+
+  function draw(){
+    const a=$("app");a.innerHTML="";
+    const names=Object.entries(S.players);
+    if(S.winners.length)el("div",places(S.winners.map(id=>S.players[id].name)),a,"box");
+    if(S.phase==="lobby"){
+      const b=el("div",null,a,"box");el("p","Scan to join, or use code",b);el("div",S.code,b,"word");
+      const q=el("div",null,b);q.id="qr";new QRCode(q,{text:link,width:200,height:200});
+      el("a",link,el("p",null,b)).href=link;
+      el("button",S.mode==="full"?"Goal: full card (tap to change)":"Goal: one line (tap to change)",a,"alt").onclick=()=>{S.mode=S.mode==="full"?"line":"full";update()};
+      const s=el("button","Start game",a);s.disabled=!names.length;
+      s.onclick=()=>{S.phase="playing";update()};
+    }else{
+      const b=el("div",null,a,"box");
+      el("div",S.called[S.called.length-1]||"Ready!",b,"word");
+      el("p",S.called.length+" of 40 called: "+S.called.join(", "),b);
+      el("p","Room code "+S.code,b);
+      if(S.phase==="playing"){
+        const n=el("button","Draw next word",a);n.disabled=S.called.length===40;
+        n.onclick=()=>{S.called.push(shuffle(WORDS.filter(w=>!S.called.includes(w)))[0]);update()};
+        el("button","End game",a,"alt").onclick=()=>{if(confirm("End the game for everyone?")){S.phase="ended";update()}};
+      }else el("button","Start a new round",a).onclick=()=>{
+        S.phase="lobby";S.round++;S.called=[];S.winners=[];
+        names.forEach(([,p])=>p.card=newCard());update()};
+    }
+    const list=el("div",null,a,"box");
+    el("p",Object.keys(conns).length+" connected",list);
+    if(S.phase==="lobby"&&names.length)el("p","Tap a name to remove it.",list);
+    names.forEach(([id,p])=>{const n=el("button",p.name+(conns[id]?"":" (away)"),list,"alt");
+      n.disabled=S.phase!=="lobby";
+      n.onclick=()=>{if(!confirm("Remove "+p.name+"?"))return;if(conns[id])conns[id].send({t:"removed"});delete conns[id];delete S.players[id];S.winners=S.winners.filter(x=>x!==id);update()}});
+  }
+
+  setInterval(()=>Object.values(conns).forEach(c=>c.open&&c.send({t:"ping"})),4000);
+  addEventListener("beforeunload",e=>e.preventDefault());
+  save("bingoHost",S);draw();open();
+}
+
+/* ---------- PLAYER ---------- */
+function player(code){
+  let pid=load("bingoPid");if(!pid){pid=rand(10);save("bingoPid",pid)}
+  let name=load("bingoName"),peer,conn,state,last=0,marks=[],key="";
+  if(name)return connect();
+  const a=$("app"),i=el("input",null,a);i.placeholder="Your name";i.maxLength=20;
+  el("button","Join game",a).onclick=()=>{name=i.value.trim();if(name){save("bingoName",name);a.innerHTML="";connect()}};
+
+  function connect(){
+    status("Connecting to room "+code+"…");last=Date.now();
+    if(peer)peer.destroy();
+    peer=new Peer();
+    peer.on("open",()=>{
+      conn=peer.connect(PREFIX+code,{reliable:true});
+      conn.on("open",()=>conn.send({t:"join",pid,name}));
+      conn.on("data",m=>{last=Date.now();
+        if(m.t==="removed"){save("bingoName",null);name=null;peer.destroy();$("app").innerHTML="";status("The host removed you. Reload the page to join again.")}
+        if(m.t==="no")status("Not a bingo yet. Only words the host has called count.");
+        if(m.t==="state"){state=m;status("Hi "+name+"!");draw()}
+      });
+    });
+    peer.on("error",()=>status("Can't reach the host, retrying…"));
+  }
+  setInterval(()=>{if(name&&Date.now()-last>12000)connect()},3000);
+
+  function draw(){
+    const k="bingoMarks-"+code+"-"+state.round;
+    if(k!==key){key=k;marks=load(k)||[]}
+    const a=$("app");a.innerHTML="";
+    if(state.winners.length)el("div",places(state.winners),a,"box");
+    if(state.phase==="lobby")el("div","You're in. Waiting for the host to start.",a,"box");
+    if(state.phase==="lobby")el("button","Change my name",a,"alt").onclick=()=>{save("bingoName",null);location.reload()};
+    el("p",state.mode==="full"?"Goal: fill the whole card":"Goal: five in a row",a);
+    if(state.phase==="ended")el("div","The host ended the game. Thanks for playing!",a,"box");
+    if(state.phase==="playing")el("div",state.called[state.called.length-1]||"Get ready!",a,"word");
+    const g=el("div",null,a,"grid");
+    [..."BINGO"].forEach(l=>el("b",l,g));
+    state.card.forEach((w,i)=>{
+      const free=w==="FREE";
+      const c=el("button",free?"🧸 Free":w,g,free||marks.includes(i)?"on":"");
+      c.disabled=state.phase!=="playing";
+      c.onclick=()=>{if(free)return;marks=marks.includes(i)?marks.filter(x=>x!==i):[...marks,i];save(key,marks);draw()};
+    });
+    const full=wins(state.mode,state.card.map((w,i)=>marks.includes(i)));
+    const b=el("button","Shout BINGO!",a);
+    b.disabled=!(full&&state.phase==="playing");
+    b.onclick=()=>conn.send({t:"bingo"});
+  }
+}
