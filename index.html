@@ -50,13 +50,32 @@ const room=new URLSearchParams(location.search).get("room");
 room?player(room.toUpperCase()):home();
 
 function home(){
-  const a=$("app");a.innerHTML="";
+  const a=$("app");
+  if(!a){setStatus("The game could not load. Please refresh.");return;}
+  a.innerHTML="";
   const saved=load("bingoHost");
-  el("button",saved?"Resume my game":"Host a game",a).onclick=()=>{try{host(saved)}catch(e){setStatus("Could not start game: "+(e&&e.message?e.message:"Please reload the page."));}};
-  if(saved)el("button","Host a new game",a,"alt").onclick=()=>{try{host(null)}catch(e){setStatus("Could not start game: "+(e&&e.message?e.message:"Please reload the page."));}};
+  const start=(resume)=>{
+    setStatus("Preparing your game…");
+    const btn=a.querySelector("[data-host]");
+    if(btn){btn.disabled=true;btn.textContent="Opening game…";}
+    try{
+      window.setTimeout(()=>{
+        try{host(resume);if(btn)btn.disabled=false;}
+        catch(e){setStatus("Host error: "+(e&&e.message?e.message:"Please refresh and try again."));if(btn){btn.disabled=false;btn.textContent="Host a game";}}
+      },0);
+    }catch(e){setStatus("Host error: "+(e&&e.message?e.message:"Please refresh and try again."));if(btn)btn.disabled=false;}
+  };
+  const hostButton=el("button",saved?"Resume my game":"Host a game",a);
+  hostButton.type="button";hostButton.setAttribute("data-host","true");
+  hostButton.addEventListener("click",()=>start(saved));
+  if(saved){
+    const fresh=el("button","Host a new game",a,"alt");
+    fresh.type="button";fresh.addEventListener("click",()=>start(null));
+  }
   const b=el("div",null,a,"box");el("p","Joining? Enter the room code.",b);
-  const i=el("input",null,b);i.placeholder="Room code";i.maxLength=5;
-  el("button","Join game",b).onclick=()=>{if(i.value.trim())location.search="?room="+i.value.trim().toUpperCase()};
+  const i=el("input",null,b);i.type="text";i.inputMode="text";i.autocomplete="off";i.placeholder="Room code";i.maxLength=5;
+  const join=el("button","Join game",b);join.type="button";
+  join.addEventListener("click",()=>{const code=i.value.trim().toUpperCase();if(code)location.href=location.pathname+"?room="+encodeURIComponent(code);});
 }
 
 /* ---------- HOST ---------- */
