@@ -2,17 +2,17 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#fff8f8">
 <title>Baby Shower Bingo</title>
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700&family=Nunito:wght@500;800&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <style>
-body{margin:0;font-family:Nunito,sans-serif;color:#57464f;text-align:center;background:#fff8f8 radial-gradient(#fbdde5 7px,transparent 8px) 0 0/64px 64px}
+html{color-scheme:light}body{margin:0;min-height:100svh;font-family:Nunito,sans-serif;color:#57464f;text-align:center;background:#fff8f8 radial-gradient(#fbdde5 7px,transparent 8px) 0 0/64px 64px}
 main{max-width:480px;margin:auto;padding:14px}
 h1{font:700 2.2rem/1 'Baloo 2',sans-serif;color:#c94f6d;margin:8px 0}
 .box{background:#fff;border-radius:18px;padding:14px;margin:12px 0}
-input,button{font:800 1rem Nunito,sans-serif;border-radius:12px;padding:12px;margin:4px;border:2px solid #f4a6b8}
+input,button{font:800 1rem Nunito,sans-serif;max-width:100%;border-radius:12px;padding:12px;margin:4px;border:2px solid #f4a6b8}
 button{background:#c94f6d;border-color:#c94f6d;color:#fff;cursor:pointer}
 button.alt{background:#fff;color:#3f7ea6;border-color:#8ec8e8}
 button:disabled{opacity:.4}
@@ -29,7 +29,7 @@ a{color:#3f7ea6;overflow-wrap:anywhere}
 <main>
 <h1>Baby Shower Bingo</h1>
 <p id="status" role="status"></p>
-<div id="app"></div>
+<div id="app"><div class="box"><p>Choose how to play:</p><button type="button" onclick="host(null)">Host a game</button><p>Joining? Enter the room code.</p><div><input aria-label="Room code" placeholder="Room code" maxlength="5" autocomplete="off"><button type="button" onclick="location.href='?room='+this.parentNode.querySelector('input').value.trim().toUpperCase()">Join game</button></div></div></div>
 </main>
 <script>
 const WORDS="Baby Bottle,Baby Carrier,Baby Hat,Baby Kick,Baby Lotion,Baby Monitor,Baby Socks,Baby Wipes,Bath Towel,Bib,Blanket,Booties,Burp Cloth,Cake,Car Seat,Changing Mat,Cravings,Crib,Diaper,Diaper Bag,Due Date,High Chair,Hospital Bag,Labor,Lullaby,Mittens,Nap Time,Nursing Pillow,Onesie,Pacifier,Play Mat,Rattle,Sippy Cup,Storybook,Stroller,Swaddle,Teddy Bear,Teether,Thermometer,Ultrasound".split(",");
@@ -70,7 +70,7 @@ function host(saved){
   const update=()=>{save("bingoHost",S);Object.keys(conns).forEach(send);draw()};
 
   function open(){
-    const peer=new Peer(PREFIX+S.code);
+    if(typeof Peer!=="function"){status("Multiplayer connection could not load. Please reopen the game link.");return;}const peer=new Peer(PREFIX+S.code);
     peer.on("open",()=>{status("Room is open. Keep this screen on.");draw()});
     peer.on("disconnected",()=>setTimeout(()=>{if(!peer.destroyed)peer.reconnect()},2000));
     peer.on("error",e=>{if(e.type==="unavailable-id"){status("Room still closing, retrying…");peer.destroy();setTimeout(open,4000)}else status("Connection problem: "+e.type)});
@@ -97,7 +97,7 @@ function host(saved){
     if(S.winners.length)el("div",places(S.winners.map(id=>S.players[id].name)),a,"box");
     if(S.phase==="lobby"){
       const b=el("div",null,a,"box");el("p","Scan to join, or use code",b);el("div",S.code,b,"word");
-      const q=el("div",null,b);q.id="qr";new QRCode(q,{text:link,width:200,height:200});
+      const q=el("div",null,b);q.id="qr";if(typeof QRCode==="function")new QRCode(q,{text:link,width:200,height:200});else el("p","QR code unavailable here. Use the room link below.",b);
       el("a",link,el("p",null,b)).href=link;
       el("button",S.mode==="full"?"Goal: full card (tap to change)":"Goal: one line (tap to change)",a,"alt").onclick=()=>{S.mode=S.mode==="full"?"line":"full";update()};
       const s=el("button","Start game",a);s.disabled=!names.length;
