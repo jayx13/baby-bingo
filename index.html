@@ -52,8 +52,8 @@ room?player(room.toUpperCase()):home();
 function home(){
   const a=$("app");a.innerHTML="";
   const saved=load("bingoHost");
-  el("button",saved?"Resume my game":"Host a game",a).onclick=()=>host(saved);
-  if(saved)el("button","Host a new game",a,"alt").onclick=()=>host(null);
+  el("button",saved?"Resume my game":"Host a game",a).onclick=()=>{try{host(saved)}catch(e){setStatus("Could not start game: "+(e&&e.message?e.message:"Please reload the page."));}};
+  if(saved)el("button","Host a new game",a,"alt").onclick=()=>{try{host(null)}catch(e){setStatus("Could not start game: "+(e&&e.message?e.message:"Please reload the page."));}};
   const b=el("div",null,a,"box");el("p","Joining? Enter the room code.",b);
   const i=el("input",null,b);i.placeholder="Room code";i.maxLength=5;
   el("button","Join game",b).onclick=()=>{if(i.value.trim())location.search="?room="+i.value.trim().toUpperCase()};
@@ -70,7 +70,7 @@ function host(saved){
   const update=()=>{save("bingoHost",S);Object.keys(conns).forEach(send);draw()};
 
   function open(){
-    if(typeof Peer!=="function"){setStatus("Multiplayer connection could not load. Please reopen the game link.");return;}const peer=new Peer(PREFIX+S.code);
+    if(typeof Peer!=="function"){setStatus("Connection library did not load. Please reload this page.");return;}let peer;try{peer=new Peer(PREFIX+S.code)}catch(e){setStatus("Could not open room: "+(e&&e.message?e.message:"connection error"));return;}
     peer.on("open",()=>{setStatus("Room is open. Keep this screen on.");draw()});
     peer.on("disconnected",()=>setTimeout(()=>{if(!peer.destroyed)peer.reconnect()},2000));
     peer.on("error",e=>{if(e.type==="unavailable-id"){setStatus("Room still closing, retrying…");peer.destroy();setTimeout(open,4000)}else setStatus("Connection problem: "+e.type)});
@@ -97,7 +97,7 @@ function host(saved){
     if(S.winners.length)el("div",places(S.winners.map(id=>S.players[id].name)),a,"box");
     if(S.phase==="lobby"){
       const b=el("div",null,a,"box");el("p","Scan to join, or use code",b);el("div",S.code,b,"word");
-      const q=el("div",null,b);q.id="qr";if(typeof QRCode==="function")new QRCode(q,{text:link,width:200,height:200});else el("p","QR code unavailable here. Use the room link below.",b);
+      const q=el("div",null,b);q.id="qr";try{if(typeof QRCode==="function")new QRCode(q,{text:link,width:160,height:160});else el("p","Use the room link below to join.",b)}catch(err){el("p","Use the room link below to join.",b)}
       el("a",link,el("p",null,b)).href=link;
       el("button",S.mode==="full"?"Goal: full card (tap to change)":"Goal: one line (tap to change)",a,"alt").onclick=()=>{S.mode=S.mode==="full"?"line":"full";update()};
       const s=el("button","Start game",a);s.disabled=!names.length;
@@ -125,7 +125,7 @@ function host(saved){
 
   setInterval(()=>Object.values(conns).forEach(c=>c.open&&c.send({t:"ping"})),4000);
   addEventListener("beforeunload",e=>e.preventDefault());
-  save("bingoHost",S);draw();open();
+  save("bingoHost",S);try{draw()}catch(e){setStatus("Lobby display error: "+(e&&e.message?e.message:"Please reload."));return;}open();
 }
 
 /* ---------- PLAYER ---------- */
